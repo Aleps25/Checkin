@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Verificação de Presença - QR Code</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.0/build/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --gold: #FFD700;
+            --blue: #007BFF;
+            --free: #28A745;
+            --dark: #343A40;
+        }
+        
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .navbar-brand {
+            font-weight: 700;
+        }
+        
+        .card {
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+            border: none;
+        }
+        
+        .card-header {
+            border-radius: 10px 10px 0 0 !important;
+            font-weight: 600;
+        }
+        
+        .pulseira-dourada {
+            background-color: var(--gold);
+            color: #000;
+        }
+        
+        .pulseira-azul {
+            background-color: var(--blue);
+            color: #fff;
+        }
+        
+        .pulseira-livre {
+            background-color: var(--free);
+            color: #fff;
+        }
+        
+        .status-presente {
+            color: var(--free);
+        }
+        
+        .status-ausente {
+            color: #DC3545;
+        }
+        
+        .dashboard-card {
+            transition: transform 0.3s;
+        }
+        
+        .dashboard-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .qr-scanner-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        
+        #qr-video {
+            width: 100%;
+            border-radius: 10px;
+        }
+        
+        .qr-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .qr-frame {
+            width: 70%;
+            height: 70%;
+            border: 3px solid #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 0 1000px rgba(0, 0, 0, 0.5);
+        }
+        
+        .convite-template {
+            border: 1px dashed #ccc;
+            min-height: 400px;
+            position: relative;
+            background-size: contain;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .qr-position {
+            background: white;
+            padding: 10px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .stats-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+        
+        .participant-photo {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        
+        .table-actions {
+            white-space: nowrap;
+        }
+        
+        @media (max-width: 768px) {
+            .stats-number {
+                font-size: 1.8rem;
+            }
+            
+            .table-actions {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+            
+            .convite-template {
+                min-height: 300px;
+            }
+        }
+        
+        .export-section {
+            background-color: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 30px;
+        }
+        
+        .convite-controls {
+            background-color: #f8f9fa;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+        
+        .preview-container {
+            position: relative;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-qrcode me-2"></i>CheckIn QR
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="#dashboard"><i class="fas fa-tachometer-alt me-1"></i> Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#import"><i class="fas fa-file-import me-1"></i> Importar</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#convites"><i class="fas fa-ticket-alt me-1"></i> Convites</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#verificacao"><i class="fas fa-camera me-1"></i> Check-in</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#export"><i class="fas fa-file-export me-1"></i> Exportar</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <!-- Dashboard -->
+        <section id="dashboard" class="mb-5">
+            <h2 class="mb-4">Dashboard</h2>
+            
+            <div class="row">
+                <div class="col-md-3 mb-4">
+                    <div class="card dashboard-card bg-primary text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-users fa-2x mb-2"></i>
+                            <h3 class="stats-number" id="total-participantes">0</h3>
+                            <p class="card-text">Total de Participantes</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-3 mb-4">
+                    <div class="card dashboard-card bg-success text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-user-check fa-2x mb-2"></i>
+                            <h3 class="stats-number" id="total-presentes">0</h3>
+                            <p class="card-text">Presentes Confirmados</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-3 mb-4">
+                    <div class="card dashboard-card pulseira-dourada">
+                        <div class="card-body text-center">
+                            <i class="fas fa-crown fa-2x mb-2"></i>
+                            <h3 class="stats-number" id="total-dourada">0</h3>
+                            <p class="card-text">Pulseira Dourada</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-3 mb-4">
+                    <div class="card dashboard-card pulseira-azul text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-gem fa-2x mb-2"></i>
+                            <h3 class="stats-number" id="total-azul">0</h3>
+                            <p class="card-text">Pulseira Azul</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-chart-bar me-2"></i>Estatísticas de Presença
+                        </div>
+                        <div class="card-body">
+                            <canvas id="presencaChart" height="250"></canvas>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-list me-2"></i>Últimas Confirmações
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="list-group list-group-flush" id="ultimas-confirmacoes">
+                                <!-- Últimas confirmações serão inseridas aqui via JavaScript -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="row mt-4">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                            <span><i class="fas fa-table me-2"></i>Lista de Participantes</span>
+                            <div>
+                                <div class="btn-group">
+                                    <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                        Filtrar
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" href="#" data-filter="todos">Todos</a></li>
+                                        <li><a class="dropdown-item" href="#" data-filter="presente">Presentes</a></li>
+                                        <li><a class="dropdown-item" href="#" data-filter="ausente">Ausentes</a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item" href="#" data-filter="dourada">Pulseira Dourada</a></li>
+                                        <li><a class="dropdown-item" href="#" data-filter="azul">Pulseira Azul</a></li>
+                                        <li><a class="dropdown-item" href="#" data-filter="livre">Pulseira Livre</a></li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0" id="tabela-participantes">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Tratamento</th>
+                                            <th>Nome</th>
+                                            <th>Email</th>
+                                            <th>Telefone</th>
+                                            <th>Categoria</th>
+                                            <th>Status</th>
+                                            <th>Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Dados dos participantes serão inseridos aqui via JavaScript -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Importação de Dados -->
+        <section id="import" class="mb-5">
+            <h2 class="mb-4">Importação de Dados</h2>
+            
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-file-import me-2"></i>Importar Participantes
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label for="arquivo-excel" class="form-label">Selecione o arquivo Excel (.xlsx)</label>
+                                <input class="form-control" type="file" id="arquivo-excel" accept=".xlsx, .xls">
+                                <div class="form-text">
+                                    O arquivo deve conter as colunas na seguinte ordem: <strong>Tratamento, Nome, E-mail, Telefone</strong>.
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <button class="btn btn-primary" id="btn-processar-excel">
+                                    <i class="fas fa-cogs me-1"></i> Processar Arquivo
+                                </button>
+                                <button class="btn btn-outline-secondary" id="btn-download-modelo">
+                                    <i class="fas fa-download me-1"></i> Baixar Modelo
+                                </button>
+                            </div>
+                            
+                            <div id="resultado-importacao" class="mt-3">
+                                <!-- Resultado da importação será exibido aqui -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-info-circle me-2"></i>Instruções de Importação
+                        </div>
+                        <div class="card-body">
+                            <ol>
+                                <li>Prepare um arquivo Excel com as colunas na ordem: <strong>Tratamento, Nome, E-mail, Telefone</strong></li>
+                                <li>Faça o upload do arquivo usando o campo à esquerda</li>
+                                <li>Clique em "Processar Arquivo" para importar os dados</li>
+                                <li>Verifique os resultados e corrija eventuais erros</li>
+                            </ol>
+                            
+                            <div class="alert alert-info">
+                                <strong>Dica:</strong> Você pode baixar o modelo de arquivo para garantir o formato correto.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Sistema de Convites -->
+        <section id="convites" class="mb-5">
+            <h2 class="mb-4">Sistema de Convites</h2>
+            
+            <div class="row">
+                <div class="col-md-5">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-cog me-2"></i>Configurações do Convite
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label for="imagem-fundo" class="form-label">Imagem de Fundo do Convite</label>
+                                <input class="form-control" type="file" id="imagem-fundo" accept="image/*">
+                                <div class="form-text">
+                                    Faça upload de uma imagem para usar como fundo do convite.
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="select-participante-convite" class="form-label">Selecionar Participante</label>
+                                <select class="form-select" id="select-participante-convite">
+                                    <option value="">Selecione um participante</option>
+                                </select>
+                            </div>
+                            
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-primary" id="btn-preview-convite">
+                                    <i class="fas fa-eye me-1"></i> Visualizar Convite
+                                </button>
+                                <button class="btn btn-success" id="btn-gerar-convites">
+                                    <i class="fas fa-qrcode me-1"></i> Gerar Todos os Convites
+                                </button>
+                            </div>
+                            
+                            <!-- Controles de edição do convite -->
+                            <div class="convite-controls">
+                                <h6><i class="fas fa-edit me-2"></i>Editar Convite</h6>
+                                <div class="mb-3">
+                                    <label for="cor-fundo-convite" class="form-label">Cor de Fundo</label>
+                                    <input type="color" class="form-control form-control-color" id="cor-fundo-convite" value="#ffffff" title="Escolha a cor de fundo">
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="tamanho-qr" class="form-label">Tamanho do QR Code</label>
+                                    <input type="range" class="form-range" id="tamanho-qr" min="100" max="300" value="200">
+                                    <div class="form-text text-center" id="tamanho-qr-value">200px</div>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="opacidade-fundo" class="form-label">Opacidade do Fundo</label>
+                                    <input type="range" class="form-range" id="opacidade-fundo" min="0" max="100" value="100">
+                                    <div class="form-text text-center" id="opacidade-fundo-value">100%</div>
+                                </div>
+                                
+                                <div class="d-grid">
+                                    <button class="btn btn-outline-secondary" id="btn-resetar-convite">
+                                        <i class="fas fa-undo me-1"></i> Resetar Convite
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-7">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-eye me-2"></i>Preview do Convite
+                        </div>
+                        <div class="card-body">
+                            <div class="preview-container">
+                                <div class="convite-template" id="convite-template">
+                                    <div class="qr-position" id="qr-code-convite" style="width: 200px; height: 200px;">
+                                        <!-- QR Code será gerado aqui -->
+                                        <div class="text-center text-muted">
+                                            <i class="fas fa-qrcode fa-3x mb-2"></i>
+                                            <p>Selecione um participante</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Sistema de Verificação -->
+        <section id="verificacao" class="mb-5">
+            <h2 class="mb-4">Sistema de Check-in</h2>
+            
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-camera me-2"></i>Leitor de QR Code
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-info">
+                                <i class="fas fa-mobile-alt me-2"></i>
+                                Use a câmera do seu celular para escanear o QR Code dos participantes.
+                            </div>
+                            
+                            <div class="qr-scanner-container">
+                                <video id="qr-video" muted playsinline></video>
+                                <div class="qr-overlay">
+                                    <div class="qr-frame"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="mt-3 text-center">
+                                <button class="btn btn-success me-2" id="btn-iniciar-camera">
+                                    <i class="fas fa-play me-1"></i> Iniciar Câmera
+                                </button>
+                                <button class="btn btn-danger" id="btn-parar-camera">
+                                    <i class="fas fa-stop me-1"></i> Parar Câmera
+                                </button>
+                            </div>
+                            
+                            <div class="mt-3">
+                                <label for="qr-input" class="form-label">Ou digite o código manualmente:</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="qr-input" placeholder="Código do QR Code">
+                                    <button class="btn btn-primary" id="btn-verificar-manual">
+                                        <i class="fas fa-check me-1"></i> Verificar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-user-check me-2"></i>Resultado do Check-in
+                        </div>
+                        <div class="card-body text-center" id="resultado-verificacao">
+                            <div class="py-5">
+                                <i class="fas fa-qrcode fa-4x text-muted mb-3"></i>
+                                <h4 class="text-muted">Aguardando leitura do QR Code</h4>
+                                <p class="text-muted">Escaneie o QR Code de um participante para confirmar presença.</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="card mt-4">
+                        <div class="card-header bg-dark text-white">
+                            <i class="fas fa-history me-2"></i>Últimos Check-ins
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="list-group list-group-flush" id="historico-verificacoes">
+                                <!-- Histórico de verificações será inserido aqui via JavaScript -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Exportação de Dados -->
+        <section id="export" class="mb-5">
+            <h2 class="mb-4">Exportação de Dados</h2>
+            
+            <div class="export-section">
+                <div class="row">
+                    <div class="col-md-8">
+                        <h4><i class="fas fa-file-export me-2"></i>Exportar Relatório do Evento</h4>
+                        <p class="text-muted">Após o evento, exporte a lista completa de participantes com informações de presença.</p>
+                        
+                        <div class="mb-3">
+                            <label for="nome-evento-export" class="form-label">Nome do Evento</label>
+                            <input type="text" class="form-control" id="nome-evento-export" placeholder="Digite o nome do evento">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="data-evento-export" class="form-label">Data do Evento</label>
+                            <input type="date" class="form-control" id="data-evento-export">
+                        </div>
+                        
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-start">
+                            <button class="btn btn-success me-md-2" id="btn-exportar-presencas">
+                                <i class="fas fa-file-excel me-1"></i> Exportar Lista de Presença
+                            </button>
+                            <button class="btn btn-primary" id="btn-exportar-completo">
+                                <i class="fas fa-file-alt me-1"></i> Exportar Relatório Completo
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4">
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <h5><i class="fas fa-info-circle me-2"></i>Informações</h5>
+                                <p class="card-text">Os relatórios exportados incluem:</p>
+                                <ul>
+                                    <li>Dados completos dos participantes</li>
+                                    <li>Status de presença</li>
+                                    <li>Horário de check-in</li>
+                                    <li>Categoria e tipo de pulseira</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Modal de Detalhes do Participante -->
+    <div class="modal fade" id="modal-participante" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Detalhes do Participante</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="detalhes-participante">
+                    <!-- Detalhes do participante serão inseridos aqui via JavaScript -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="bg-dark text-white py-4 mt-5">
+        <div class="container text-center">
+            <p class="mb-0">Sistema de Verificação de Presença por QR Code &copy; 2023</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // Carregar dados do localStorage ou inicializar array vazio
+        let participantes = JSON.parse(localStorage.getItem('participantes')) || [
+            {
+                id: 1,
+                tratamento: "Sr.",
+                nome: "João Silva",
+                email: "joao.silva@email.com",
+                telefone: "(11) 99999-9999",
+                categoria: "VIP",
+                pulseira: "dourada",
+                status: "presente",
+                dataConfirmacao: "2023-11-10 14:30:00"
+            },
+            {
+                id: 2,
+                tratamento: "Dra.",
+                nome: "Maria Santos",
+                email: "maria.santos@email.com",
+                telefone: "(11) 98888-8888",
+                categoria: "Palestrante",
+                pulseira: "azul",
+                status: "ausente",
+                dataConfirmacao: null
+            },
+            {
+                id: 3,
+                tratamento: "Sr.",
+                nome: "Pedro Oliveira",
+                email: "pedro.oliveira@email.com",
+                telefone: "(11) 97777-7777",
+                categoria: "Participante",
+                pulseira: "livre",
+                status: "ausente",
+                dataConfirmacao: null
+            }
+        ];
+
+        // Salvar dados no localStorage
+        function salvarDados() {
+            localStorage.setItem('participantes', JSON.stringify(participantes));
+        }
+
+        // Inicialização do sistema
+        document.addEventListener('DOMContentLoaded', function() {
+            atualizarDashboard();
+            renderizarTabelaParticipantes();
+            configurarEventListeners();
+            inicializarGrafico();
+            atualizarSelectParticipantes();
+        });
+
+        // Atualizar dashboard com estatísticas
+        function atualizarDashboard() {
+            const totalParticipantes = participantes.length;
+            const totalPresentes = participantes.filter(p => p.status === 'presente').length;
+            const totalDourada = participantes.filter(p => p.pulseira === 'dourada').length;
+            const totalAzul = participantes.filter(p => p.pulseira === 'azul').length;
+            
+            document.getElementById('total-participantes').textContent = totalParticipantes;
+            document.getElementById('total-presentes').textContent = totalPresentes;
+            document.getElementById('total-dourada').textContent = totalDourada;
+            document.getElementById('total-azul').textContent = totalAzul;
+            
+            // Atualizar últimas confirmações
+            const ultimasConfirmacoes = participantes
+                .filter(p => p.status === 'presente')
+                .sort((a, b) => new Date(b.dataConfirmacao) - new Date(a.dataConfirmacao))
+                .slice(0, 5);
+            
+            const listaConfirmacoes = document.getElementById('ultimas-confirmacoes');
+            listaConfirmacoes.innerHTML = '';
+            
+            ultimasConfirmacoes.forEach(participante => {
+                const item = document.createElement('div');
+                item.className = 'list-group-item';
+                item.innerHTML = `
+                    <div class="d-flex w-100 justify-content-between">
+                        <h6 class="mb-1">${participante.tratamento} ${participante.nome}</h6>
+                        <small>${formatarData(participante.dataConfirmacao)}</small>
+                    </div>
+                    <p class="mb-1">${participante.email}</p>
+                    <small class="badge ${getClassePulseira(participante.pulseira)}">${participante.pulseira.toUpperCase()}</small>
+                `;
+                listaConfirmacoes.appendChild(item);
+            });
+        }
+
+        // Renderizar tabela de participantes
+        function renderizarTabelaParticipantes(filtro = 'todos') {
+            const tbody = document.querySelector('#tabela-participantes tbody');
+            tbody.innerHTML = '';
+            
+            let participantesFiltrados = [...participantes];
+            
+            if (filtro === 'presente') {
+                participantesFiltrados = participantes.filter(p => p.status === 'presente');
+            } else if (filtro === 'ausente') {
+                participantesFiltrados = participantes.filter(p => p.status === 'ausente');
+            } else if (filtro === 'dourada') {
+                participantesFiltrados = participantes.filter(p => p.pulseira === 'dourada');
+            } else if (filtro === 'azul') {
+                participantesFiltrados = participantes.filter(p => p.pulseira === 'azul');
+            } else if (filtro === 'livre') {
+                participantesFiltrados = participantes.filter(p => p.pulseira === 'livre');
+            }
+            
+            participantesFiltrados.forEach(participante => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${participante.tratamento}</td>
+                    <td>${participante.nome}</td>
+                    <td>${participante.email}</td>
+                    <td>${participante.telefone}</td>
+                    <td><span class="badge ${getClassePulseira(participante.pulseira)}">${participante.pulseira.toUpperCase()}</span></td>
+                    <td><span class="${participante.status === 'presente' ? 'status-presente' : 'status-ausente'}">${participante.status === 'presente' ? 'Presente' : 'Ausente'}</span></td>
+                    <td class="table-actions">
+                        <button class="btn btn-sm btn-outline-primary btn-visualizar" data-id="${participante.id}">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-success btn-confirmar" data-id="${participante.id}" ${participante.status === 'presente' ? 'disabled' : ''}>
+                            <i class="fas fa-check"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger btn-excluir" data-id="${participante.id}">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            
+            // Adicionar event listeners aos botões
+            document.querySelectorAll('.btn-visualizar').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    visualizarParticipante(id);
+                });
+            });
+            
+            document.querySelectorAll('.btn-confirmar').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    confirmarPresenca(id);
+                });
+            });
+            
+            document.querySelectorAll('.btn-excluir').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const id = parseInt(this.getAttribute('data-id'));
+                    excluirParticipante(id);
+                });
+            });
+
+            // Atualizar select de participantes para convites
+            atualizarSelectParticipantes();
+        }
+
+        // Atualizar select de participantes para convites
+        function atualizarSelectParticipantes() {
+            const select = document.getElementById('select-participante-convite');
+            select.innerHTML = '<option value="">Selecione um participante</option>';
+            
+            participantes.forEach(participante => {
+                const option = document.createElement('option');
+                option.value = participante.id;
+                option.textContent = `${participante.tratamento} ${participante.nome}`;
+                select.appendChild(option);
+            });
+        }
+
+        // Visualizar detalhes do participante
+        function visualizarParticipante(id) {
+            const participante = participantes.find(p => p.id === id);
+            if (!participante) return;
+            
+            const modalBody = document.getElementById('detalhes-participante');
+            modalBody.innerHTML = `
+                <div class="row">
+                    <div class="col-md-4 text-center">
+                        <div class="mb-3">
+                            <div class="participant-photo bg-secondary d-flex align-items-center justify-content-center mx-auto text-white">
+                                <i class="fas fa-user fa-lg"></i>
+                            </div>
+                        </div>
+                        <h5>${participante.tratamento} ${participante.nome}</h5>
+                        <span class="badge ${getClassePulseira(participante.pulseira)}">${participante.pulseira.toUpperCase()}</span>
+                    </div>
+                    <div class="col-md-8">
+                        <table class="table table-sm">
+                            <tr>
+                                <th>Email:</th>
+                                <td>${participante.email}</td>
+                            </tr>
+                            <tr>
+                                <th>Telefone:</th>
+                                <td>${participante.telefone}</td>
+                            </tr>
+                            <tr>
+                                <th>Categoria:</th>
+                                <td>${participante.categoria}</td>
+                            </tr>
+                            <tr>
+                                <th>Status:</th>
+                                <td><span class="${participante.status === 'presente' ? 'status-presente' : 'status-ausente'}">${participante.status === 'presente' ? 'Presente' : 'Ausente'}</span></td>
+                            </tr>
+                            ${participante.status === 'presente' ? `
+                            <tr>
+                                <th>Confirmado em:</th>
+                                <td>${formatarData(participante.dataConfirmacao)}</td>
+                            </tr>
+                            ` : ''}
+                        </table>
+                        
+                        <div class="text-center mt-3">
+                            <div id="qr-code-participante" class="d-inline-block"></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Gerar QR Code para o participante
+            const qrContainer = document.getElementById('qr-code-participante');
+            qrContainer.innerHTML = '';
+            QRCode.toCanvas(qrContainer, JSON.stringify({
+                id: participante.id,
+                tratamento: participante.tratamento,
+                nome: participante.nome,
+                categoria: participante.categoria,
+                pulseira: participante.pulseira,
+                status: participante.status
+            }), {
+                width: 150,
+                margin: 1,
+                color: {
+                    dark: '#000000',
+                    light: '#FFFFFF'
+                }
+            }, function(error) {
+                if (error) console.error(error);
+            });
+            
+            // Abrir o modal
+            const modal = new bootstrap.Modal(document.getElementById('modal-participante'));
+            modal.show();
+        }
+
+        // Confirmar presença manualmente
+        function confirmarPresenca(id) {
+            const participante = participantes.find(p => p.id === id);
+            if (!participante) return;
+            
+            participante.status = 'presente';
+            participante.dataConfirmacao = new Date().toISOString().replace('T', ' ').substring(0, 19);
+            
+            salvarDados();
+            atualizarDashboard();
+            renderizarTabelaParticipantes();
+            
+            // Mostrar feedback
+            const resultado = document.getElementById('resultado-verificacao');
+            resultado.innerHTML = `
+                <div class="py-4">
+                    <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
+                    <h4 class="text-success">Presença Confirmada!</h4>
+                    <p><strong>${participante.tratamento} ${participante.nome}</strong></p>
+                    <p>Entregar: <span class="badge ${getClassePulseira(participante.pulseira)}">Pulseira ${participante.pulseira.toUpperCase()}</span></p>
+                    <p class="text-muted">${formatarData(participante.dataConfirmacao)}</p>
+                </div>
+            `;
+            
+            // Adicionar ao histórico
+            adicionarAoHistorico(participante);
+        }
+
+        // Excluir participante
+        function excluirParticipante(id) {
+            if (confirm('Tem certeza que deseja excluir este participante?')) {
+                participantes = participantes.filter(p => p.id !== id);
+                salvarDados();
+                atualizarDashboard();
+                renderizarTabelaParticipantes();
+                
+                // Mostrar feedback
+                const resultado = document.getElementById('resultado-verificacao');
+                resultado.innerHTML = `
+                    <div class="py-4">
+                        <i class="fas fa-trash fa-4x text-danger mb-3"></i>
+                        <h4 class="text-danger">Participante Excluído!</h4>
+                        <p class="text-muted">O participante foi removido do sistema com sucesso.</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Adicionar verificação ao histórico
+        function adicionarAoHistorico(participante) {
+            const historico = document.getElementById('historico-verificacoes');
+            const item = document.createElement('div');
+            item.className = 'list-group-item';
+            item.innerHTML = `
+                <div class="d-flex w-100 justify-content-between">
+                    <h6 class="mb-1">${participante.tratamento} ${participante.nome}</h6>
+                    <small>${formatarData(participante.dataConfirmacao)}</small>
+                </div>
+                <p class="mb-1">${participante.email}</p>
+                <small class="badge ${getClassePulseira(participante.pulseira)}">${participante.pulseira.toUpperCase()}</small>
+            `;
+            
+            historico.insertBefore(item, historico.firstChild);
+            
+            // Limitar a 5 itens no histórico
+            if (historico.children.length > 5) {
+                historico.removeChild(historico.lastChild);
+            }
+        }
+
+        // Configurar event listeners
+        function configurarEventListeners() {
+            // Filtros da tabela
+            document.querySelectorAll('[data-filter]').forEach(item => {
+                item.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const filtro = this.getAttribute('data-filter');
+                    renderizarTabelaParticipantes(filtro);
+                });
+            });
+            
+            // Botão processar Excel
+            document.getElementById('btn-processar-excel').addEventListener('click', function() {
+                processarArquivoExcel();
+            });
+            
+            // Botão download modelo
+            document.getElementById('btn-download-modelo').addEventListener('click', function() {
+                gerarModeloExcel();
+            });
+            
+            // Select de participante para convite
+            document.getElementById('select-participante-convite').addEventListener('change', function() {
+                atualizarPreviewConvite();
+            });
+            
+            // Botão preview convite
+            document.getElementById('btn-preview-convite').addEventListener('click', function() {
+                atualizarPreviewConvite();
+            });
+            
+            // Botão gerar convites
+            document.getElementById('btn-gerar-convites').addEventListener('click', function() {
+                gerarTodosConvites();
+            });
+            
+            // Imagem de fundo do convite
+            document.getElementById('imagem-fundo').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const conviteTemplate = document.getElementById('convite-template');
+                        conviteTemplate.style.backgroundImage = `url(${e.target.result})`;
+                        conviteTemplate.style.backgroundSize = 'contain';
+                        conviteTemplate.style.backgroundPosition = 'center';
+                        conviteTemplate.style.backgroundRepeat = 'no-repeat';
+                        conviteTemplate.style.backgroundColor = 'transparent';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            // Controles de edição do convite
+            document.getElementById('cor-fundo-convite').addEventListener('input', function() {
+                document.getElementById('convite-template').style.backgroundColor = this.value;
+            });
+            
+            document.getElementById('tamanho-qr').addEventListener('input', function() {
+                const tamanho = this.value;
+                document.getElementById('tamanho-qr-value').textContent = `${tamanho}px`;
+                document.getElementById('qr-code-convite').style.width = `${tamanho}px`;
+                document.getElementById('qr-code-convite').style.height = `${tamanho}px`;
+                atualizarPreviewConvite();
+            });
+            
+            document.getElementById('opacidade-fundo').addEventListener('input', function() {
+                const opacidade = this.value;
+                document.getElementById('opacidade-fundo-value').textContent = `${opacidade}%`;
+                document.getElementById('convite-template').style.opacity = `${opacidade / 100}`;
+            });
+            
+            document.getElementById('btn-resetar-convite').addEventListener('click', function() {
+                document.getElementById('convite-template').style.backgroundImage = 'none';
+                document.getElementById('convite-template').style.backgroundColor = '#ffffff';
+                document.getElementById('convite-template').style.opacity = '1';
+                document.getElementById('cor-fundo-convite').value = '#ffffff';
+                document.getElementById('tamanho-qr').value = '200';
+                document.getElementById('tamanho-qr-value').textContent = '200px';
+                document.getElementById('opacidade-fundo').value = '100';
+                document.getElementById('opacidade-fundo-value').textContent = '100%';
+                document.getElementById('qr-code-convite').style.width = '200px';
+                document.getElementById('qr-code-convite').style.height = '200px';
+                document.getElementById('imagem-fundo').value = '';
+                atualizarPreviewConvite();
+            });
+            
+            // Sistema de verificação por câmera
+            let videoStream = null;
+            
+            document.getElementById('btn-iniciar-camera').addEventListener('click', function() {
+                const video = document.getElementById('qr-video');
+                
+                navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+                    .then(function(stream) {
+                        videoStream = stream;
+                        video.srcObject = stream;
+                        video.setAttribute("playsinline", true);
+                        video.play();
+                        requestAnimationFrame(scanQRCode);
+                    })
+                    .catch(function(err) {
+                        console.error("Erro ao acessar a câmera: ", err);
+                        alert("Não foi possível acessar a câmera. Verifique as permissões.");
+                    });
+            });
+            
+            document.getElementById('btn-parar-camera').addEventListener('click', function() {
+                if (videoStream) {
+                    videoStream.getTracks().forEach(track => track.stop());
+                    videoStream = null;
+                }
+            });
+            
+            // Verificação manual
+            document.getElementById('btn-verificar-manual').addEventListener('click', function() {
+                const codigo = document.getElementById('qr-input').value.trim();
+                if (!codigo) {
+                    alert('Por favor, digite um código para verificar.');
+                    return;
+                }
+                
+                try {
+                    const dados = JSON.parse(codigo);
+                    processarQRCode(dados);
+                } catch (e) {
+                    alert('Código inválido. Por favor, verifique e tente novamente.');
+                }
+            });
+
+            // Exportação de dados
+            document.getElementById('btn-exportar-presencas').addEventListener('click', function() {
+                exportarListaPresenca();
+            });
+            
+            document.getElementById('btn-exportar-completo').addEventListener('click', function() {
+                exportarRelatorioCompleto();
+            });
+        }
+
+        // Processar arquivo Excel
+        function processarArquivoExcel() {
+            const arquivoInput = document.getElementById('arquivo-excel');
+            if (!arquivoInput.files.length) {
+                alert('Por favor, selecione um arquivo Excel.');
+                return;
+            }
+            
+            const file = arquivoInput.files[0];
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                
+                // Pegar a primeira planilha
+                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                
+                // Processar os dados
+                processarDadosExcel(jsonData);
+            };
+            
+            reader.onerror = function() {
+                alert('Erro ao ler o arquivo. Por favor, tente novamente.');
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Processar dados do Excel
+        function processarDadosExcel(dados) {
+            const resultado = document.getElementById('resultado-importacao');
+            
+            // Verificar se há dados
+            if (dados.length <= 1) {
+                resultado.innerHTML = `
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i> O arquivo está vazio ou não contém dados.
+                    </div>
+                `;
+                return;
+            }
+            
+            // Remover cabeçalho
+            const cabecalho = dados[0];
+            const linhas = dados.slice(1);
+            
+            // Verificar formato do cabeçalho
+            const cabecalhoEsperado = ['Tratamento', 'Nome', 'E-mail', 'Telefone'];
+            const cabecalhoValido = cabecalhoEsperado.every((col, index) => 
+                cabecalho[index] && cabecalho[index].toString().trim() === col
+            );
+            
+            if (!cabecalhoValido) {
+                resultado.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-times-circle me-2"></i> Formato de arquivo inválido. 
+                        As colunas devem ser: ${cabecalhoEsperado.join(', ')}
+                    </div>
+                `;
+                return;
+            }
+            
+            // Processar linhas
+            let novosParticipantes = [];
+            let erros = [];
+            
+            linhas.forEach((linha, index) => {
+                // Pular linhas vazias
+                if (linha.length === 0 || linha.every(cell => !cell)) return;
+                
+                // Ignorar linhas incompletas (sem nome)
+                if (linha.length < 2 || !linha[1]) {
+                    erros.push(`Linha ${index + 2}: Nome é obrigatório, linha ignorada`);
+                    return;
+                }
+                
+                const tratamento = linha[0] ? linha[0].toString().trim() : '';
+                const nome = linha[1] ? linha[1].toString().trim() : '';
+                const email = linha[2] ? linha[2].toString().trim() : 'Não informado';
+                const telefone = linha[3] ? linha[3].toString().trim() : 'Não informado';
+                
+                // Verificar se email já existe (apenas se informado)
+                if (email !== 'Não informado' && participantes.some(p => p.email === email)) {
+                    erros.push(`Linha ${index + 2}: E-mail ${email} já cadastrado, linha ignorada`);
+                    return;
+                }
+                
+                // Determinar categoria baseada na linha (simulação)
+                const categorias = ['VIP', 'Palestrante', 'Patrocinador', 'Participante', 'Imprensa'];
+                const pulseiras = ['dourada', 'azul', 'livre'];
+                const categoriaAleatoria = categorias[Math.floor(Math.random() * categorias.length)];
+                const pulseiraAleatoria = pulseiras[Math.floor(Math.random() * pulseiras.length)];
+                
+                // Criar novo participante
+                const novoId = participantes.length > 0 ? Math.max(...participantes.map(p => p.id)) + 1 : 1;
+                
+                novosParticipantes.push({
+                    id: novoId,
+                    tratamento: tratamento || 'Sr./Sra.',
+                    nome: nome,
+                    email: email,
+                    telefone: telefone,
+                    categoria: categoriaAleatoria,
+                    pulseira: pulseiraAleatoria,
+                    status: 'ausente',
+                    dataConfirmacao: null
+                });
+            });
+            
+            // Adicionar novos participantes
+            if (novosParticipantes.length > 0) {
+                participantes = participantes.concat(novosParticipantes);
+                salvarDados();
+                
+                resultado.innerHTML = `
+                    <div class="alert alert-success">
+                        <i class="fas fa-check-circle me-2"></i> 
+                        <strong>${novosParticipantes.length}</strong> novos participantes importados com sucesso!
+                        ${erros.length > 0 ? `<br><small>${erros.length} erro(s) encontrado(s) durante a importação.</small>` : ''}
+                    </div>
+                `;
+                
+                if (erros.length > 0) {
+                    const errosDiv = document.createElement('div');
+                    errosDiv.className = 'mt-2';
+                    errosDiv.innerHTML = `<strong>Erros encontrados:</strong><ul class="mb-0">${erros.map(erro => `<li>${erro}</li>`).join('')}</ul>`;
+                    resultado.appendChild(errosDiv);
+                }
+                
+                atualizarDashboard();
+                renderizarTabelaParticipantes();
+            } else {
+                resultado.innerHTML = `
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i> 
+                        Nenhum participante válido encontrado para importar.
+                        ${erros.length > 0 ? `<br><small>${erros.length} erro(s) encontrado(s).</small>` : ''}
+                    </div>
+                `;
+            }
+        }
+
+        // Gerar modelo Excel
+        function gerarModeloExcel() {
+            const dados = [
+                ['Tratamento', 'Nome', 'E-mail', 'Telefone'],
+                ['Sr.', 'João Silva', 'joao.silva@email.com', '(11) 99999-9999'],
+                ['Dra.', 'Maria Santos', 'maria.santos@email.com', '(11) 98888-8888'],
+                ['Sr.', 'Pedro Oliveira', 'pedro.oliveira@email.com', '(11) 97777-7777']
+            ];
+            
+            const worksheet = XLSX.utils.aoa_to_sheet(dados);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Participantes');
+            
+            // Download
+            XLSX.writeFile(workbook, 'modelo_importacao_participantes.xlsx');
+        }
+
+        // Atualizar preview do convite
+        function atualizarPreviewConvite() {
+            const participanteId = document.getElementById('select-participante-convite').value;
+            const participante = participantes.find(p => p.id == participanteId);
+            
+            const qrContainer = document.getElementById('qr-code-convite');
+            qrContainer.innerHTML = '';
+            
+            if (participante) {
+                // Gerar QR Code
+                const tamanho = document.getElementById('tamanho-qr').value;
+                QRCode.toCanvas(qrContainer, JSON.stringify({
+                    id: participante.id,
+                    tratamento: participante.tratamento,
+                    nome: participante.nome,
+                    categoria: participante.categoria,
+                    pulseira: participante.pulseira
+                }), {
+                    width: tamanho - 20,
+                    margin: 1,
+                    color: {
+                        dark: '#000000',
+                        light: '#FFFFFF'
+                    }
+                }, function(error) {
+                    if (error) console.error(error);
+                });
+            } else {
+                qrContainer.innerHTML = `
+                    <div class="text-center text-muted">
+                        <i class="fas fa-qrcode fa-3x mb-2"></i>
+                        <p>Selecione um participante</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Gerar todos os convites
+        function gerarTodosConvites() {
+            if (participantes.length === 0) {
+                alert('Não há participantes para gerar convites.');
+                return;
+            }
+            
+            alert(`Seriam gerados ${participantes.length} convites em PDF. Em uma implementação real, isso geraria arquivos PDF para download.`);
+            
+            // Simular download
+            const link = document.createElement('a');
+            link.href = '#';
+            link.download = 'convites_evento.zip';
+            link.click();
+        }
+
+        // Exportar lista de presença
+        function exportarListaPresenca() {
+            const nomeEvento = document.getElementById('nome-evento-export').value || 'Evento';
+            const dataEvento = document.getElementById('data-evento-export').value || new Date().toISOString().split('T')[0];
+            
+            // Filtrar apenas participantes presentes
+            const presentes = participantes.filter(p => p.status === 'presente');
+            
+            if (presentes.length === 0) {
+                alert('Não há participantes com presença confirmada para exportar.');
+                return;
+            }
+            
+            const dados = presentes.map(p => [
+                p.tratamento,
+                p.nome,
+                p.email,
+                p.telefone,
+                p.categoria,
+                p.pulseira,
+                p.dataConfirmacao ? formatarData(p.dataConfirmacao) : 'N/A'
+            ]);
+            
+            dados.unshift(['Tratamento', 'Nome', 'E-mail', 'Telefone', 'Categoria', 'Pulseira', 'Horário Check-in']);
+            
+            const worksheet = XLSX.utils.aoa_to_sheet(dados);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Lista de Presença');
+            
+            // Download
+            XLSX.writeFile(workbook, `lista_presenca_${nomeEvento}_${dataEvento}.xlsx`);
+        }
+
+        // Exportar relatório completo
+        function exportarRelatorioCompleto() {
+            const nomeEvento = document.getElementById('nome-evento-export').value || 'Evento';
+            const dataEvento = document.getElementById('data-evento-export').value || new Date().toISOString().split('T')[0];
+            
+            const dados = participantes.map(p => [
+                p.tratamento,
+                p.nome,
+                p.email,
+                p.telefone,
+                p.categoria,
+                p.pulseira,
+                p.status === 'presente' ? 'Presente' : 'Ausente',
+                p.dataConfirmacao ? formatarData(p.dataConfirmacao) : 'N/A'
+            ]);
+            
+            dados.unshift(['Tratamento', 'Nome', 'E-mail', 'Telefone', 'Categoria', 'Pulseira', 'Status', 'Horário Check-in']);
+            
+            const worksheet = XLSX.utils.aoa_to_sheet(dados);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Relatório Completo');
+            
+            // Download
+            XLSX.writeFile(workbook, `relatorio_completo_${nomeEvento}_${dataEvento}.xlsx`);
+        }
+
+        // Função para escanear QR Code
+        function scanQRCode() {
+            const video = document.getElementById('qr-video');
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.height = video.videoHeight;
+                canvas.width = video.videoWidth;
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imageData.data, imageData.width, imageData.height);
+                
+                if (code) {
+                    try {
+                        const dados = JSON.parse(code.data);
+                        processarQRCode(dados);
+                        
+                        // Parar a câmera após a leitura
+                        if (videoStream) {
+                            videoStream.getTracks().forEach(track => track.stop());
+                            videoStream = null;
+                        }
+                    } catch (e) {
+                        console.error("Erro ao processar QR Code: ", e);
+                    }
+                }
+            }
+            
+            if (videoStream) {
+                requestAnimationFrame(scanQRCode);
+            }
+        }
+
+        // Processar dados do QR Code
+        function processarQRCode(dados) {
+            const participante = participantes.find(p => p.id === dados.id);
+            const resultado = document.getElementById('resultado-verificacao');
+            
+            if (!participante) {
+                resultado.innerHTML = `
+                    <div class="py-4">
+                        <i class="fas fa-times-circle fa-4x text-danger mb-3"></i>
+                        <h4 class="text-danger">Participante Não Encontrado!</h4>
+                        <p class="text-muted">O QR Code escaneado não corresponde a nenhum participante cadastrado.</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            if (participante.status === 'presente') {
+                resultado.innerHTML = `
+                    <div class="py-4">
+                        <i class="fas fa-exclamation-triangle fa-4x text-warning mb-3"></i>
+                        <h4 class="text-warning">Presença Já Confirmada!</h4>
+                        <p><strong>${participante.tratamento} ${participante.nome}</strong></p>
+                        <p>Presença confirmada em: ${formatarData(participante.dataConfirmacao)}</p>
+                        <p class="text-muted">Este participante já teve sua presença registrada anteriormente.</p>
+                    </div>
+                `;
+            } else {
+                participante.status = 'presente';
+                participante.dataConfirmacao = new Date().toISOString().replace('T', ' ').substring(0, 19);
+                
+                salvarDados();
+                
+                resultado.innerHTML = `
+                    <div class="py-4">
+                        <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
+                        <h4 class="text-success">Check-in Confirmado!</h4>
+                        <p><strong>${participante.tratamento} ${participante.nome}</strong></p>
+                        <p>Entregar: <span class="badge ${getClassePulseira(participante.pulseira)}">Pulseira ${participante.pulseira.toUpperCase()}</span></p>
+                        <p class="text-muted">${formatarData(participante.dataConfirmacao)}</p>
+                    </div>
+                `;
+                
+                adicionarAoHistorico(participante);
+                atualizarDashboard();
+                renderizarTabelaParticipantes();
+            }
+        }
+
+        // Inicializar gráfico de presença
+        function inicializarGrafico() {
+            const ctx = document.getElementById('presencaChart').getContext('2d');
+            
+            const totalParticipantes = participantes.length;
+            const totalPresentes = participantes.filter(p => p.status === 'presente').length;
+            const totalAusentes = totalParticipantes - totalPresentes;
+            
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Presentes', 'Ausentes'],
+                    datasets: [{
+                        data: [totalPresentes, totalAusentes],
+                        backgroundColor: ['#28a745', '#dc3545'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Funções auxiliares
+        function getClassePulseira(pulseira) {
+            switch(pulseira) {
+                case 'dourada': return 'pulseira-dourada';
+                case 'azul': return 'pulseira-azul';
+                case 'livre': return 'pulseira-livre';
+                default: return 'bg-secondary';
+            }
+        }
+
+        function formatarData(dataString) {
+            if (!dataString) return '-';
+            
+            const data = new Date(dataString.replace(' ', 'T'));
+            return data.toLocaleString('pt-BR');
+        }
+    </script>
+</body>
+</html>
